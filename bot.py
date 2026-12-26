@@ -1,10 +1,11 @@
-
 import os
 import asyncio
 import random
 import logging
+import threading
 from datetime import datetime, date
 from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from zoneinfo import ZoneInfo
 
 import requests
@@ -43,9 +44,40 @@ logging.basicConfig(
     level=logging.INFO,
 )
 
+# منع طباعة توكن البوت في اللوجز
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
 logger = logging.getLogger("LEX")
 
 last_dhikr = None
+
+
+# ==========================================
+# HEALTH CHECK SERVER (RENDER)
+# ==========================================
+
+class HealthHandler(BaseHTTPRequestHandler):
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"OK")
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        return
+
+
+def start_health_server():
+    port = int(os.environ.get("PORT", "10000"))
+    server = ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
+    logger.info("Health server listening on port %s", port)
+    server.serve_forever()
 
 
 # ==========================================
@@ -620,6 +652,12 @@ def main():
         name="LEX_RATE_UPDATE",
     )
 
+    # تشغيل خادم HTTP لكي يتعرف Render على الخدمة كـ Live
+    threading.Thread(
+        target=start_health_server,
+        daemon=True,
+    ).start()
+
     logger.info(
         "LEX Rate Bot V7 started successfully"
     )
@@ -631,4 +669,3 @@ def main():
 
 if __name__ == "__main__":
     main()
- 
